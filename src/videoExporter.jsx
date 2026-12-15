@@ -10,6 +10,8 @@
 //   /FrecciaGiuDestra.png
 //   /FrecciaSu.png
 
+import { getDarioRocchiImageSrc } from './darioImage';
+
 const VIDEO_WIDTH = 1400;
 const VIDEO_HEIGHT = 1420;
 const VIDEO_DURATION = 30;
@@ -401,7 +403,7 @@ export async function exportFormationVideo({
     arrowDownRight,
     arrowUp
   ] = await Promise.all([
-    safeLoadImage('/Dario_Rocchi.webp'),
+    safeLoadImage(getDarioRocchiImageSrc()),
     safeLoadImage('/FrecciaGiu.png'),
     safeLoadImage('/FrecciaSuDestra.png'),
     safeLoadImage('/FrecciaGiuDestra.png'),

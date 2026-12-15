@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import TeamRadar from './TeamRadar';
 import { exportFormationVideo } from './videoExporter';
+import { getDarioRocchiImageSrc } from './darioImage';
 
 // --- ICONE SVG INLINE PER EVITARE DIPENDENZE ---
 const IconSoccer = () => (
@@ -814,7 +815,7 @@ const regulars = availablePlayers.filter(p => !isGoalkeeperPlayer(p)).sort(() =>
 
     const arrowFiles = ['/FrecciaGiu.png','/FrecciaSuDestra.png','/FrecciaGiuDestra.png','/FrecciaSu.png'];
     const [darioLogo, ...arrowImages] = await Promise.all([
-      safeLoadImage('/Dario_Rocchi.webp'),
+      safeLoadImage(getDarioRocchiImageSrc()),
       ...arrowFiles.map(safeLoadImage)
     ]);
 
@@ -1585,7 +1586,7 @@ const getRoleColor = (role) => {
   let vsLogo = null;
 
   try {
-    vsLogo = await loadImage('/Dario_Rocchi.webp');
+    vsLogo = await loadImage(getDarioRocchiImageSrc());
   } catch (error) {
     console.error('Errore caricamento immagine VS:', error);
   }
