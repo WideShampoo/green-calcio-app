@@ -3,6 +3,7 @@
 //
 // File richiesti in /public:
 //   /blur.mp3
+//   /Christmass Song.mp3
 //   /selezione.wav
 //   /Dario_Rocchi.webp
 //   /FrecciaGiu.png
@@ -10,11 +11,13 @@
 //   /FrecciaGiuDestra.png
 //   /FrecciaSu.png
 
-import { getDarioRocchiImageSrc } from './darioImage';
+import { getDarioRocchiImageSrc, isChristmasThemeActive } from './darioImage';
+import { ARROW_IMAGE_PATHS, getPlayerArrowImageSrc } from './playerArrows';
 
 const VIDEO_WIDTH = 1400;
 const VIDEO_HEIGHT = 1420;
 const VIDEO_DURATION = 30;
+const CHRISTMAS_MUSIC_START_OFFSET = 40;
 const FPS = 30;
 
 // Reveal giocatori.
@@ -395,41 +398,19 @@ export async function exportFormationVideo({
   renderCanvas.width = VIDEO_WIDTH;
   renderCanvas.height = VIDEO_HEIGHT;
   const renderCtx = renderCanvas.getContext('2d');
+  const christmasTheme = isChristmasThemeActive();
 
-  const [
-    darioLogo,
-    arrowDown,
-    arrowUpRight,
-    arrowDownRight,
-    arrowUp
-  ] = await Promise.all([
+  const [darioLogo, ...arrowImages] = await Promise.all([
     safeLoadImage(getDarioRocchiImageSrc()),
-    safeLoadImage('/FrecciaGiu.png'),
-    safeLoadImage('/FrecciaSuDestra.png'),
-    safeLoadImage('/FrecciaGiuDestra.png'),
-    safeLoadImage('/FrecciaSu.png')
+    ...ARROW_IMAGE_PATHS.map(safeLoadImage)
   ]);
 
-  const arrows = [arrowDown, arrowUpRight, arrowDownRight, arrowUp].filter(Boolean);
+  const arrowImageByPath = new Map(ARROW_IMAGE_PATHS.map((path, index) => [path, arrowImages[index]]));
 
   reportProgress(7, 'Immagini caricate. Preparazione audio...');
 
   const blackPlayers = sortPlayers(blackTeam, getPlayerRoles, isGoalkeeperPlayer);
   const whitePlayers = sortPlayers(whiteTeam, getPlayerRoles, isGoalkeeperPlayer);
-
-  // L'assegnazione rimane stabile per tutto il video.
-  const arrowByPlayer = new Map();
-  [...blackPlayers, ...whitePlayers].forEach(player => {
-    if (!arrows.length) {
-      arrowByPlayer.set(player.id, null);
-      return;
-    }
-    // Hash semplice: evita che la freccia cambi a ogni frame.
-    const seed = String(player.id || player.name)
-      .split('')
-      .reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    arrowByPlayer.set(player.id, arrows[seed % arrows.length]);
-  });
 
   // Reveal alternato: sinistra riga 1, destra riga 1, sinistra riga 2...
   const revealOrder = [];
@@ -456,15 +437,22 @@ export async function exportFormationVideo({
 
   let musicBuffer;
   let selectionBuffer;
+  const musicSrc = christmasTheme ? '/Christmass Song.mp3' : '/blur.mp3';
+  const musicStartOffset = christmasTheme ? CHRISTMAS_MUSIC_START_OFFSET : 0;
 
   try {
     [musicBuffer, selectionBuffer] = await Promise.all([
-      fetchAudioBuffer(audioContext, '/blur.mp3'),
+      fetchAudioBuffer(audioContext, musicSrc),
       fetchAudioBuffer(audioContext, '/selezione.wav')
     ]);
   } catch (error) {
     await audioContext.close();
-    throw new Error('Controlla che /blur.mp3 e /selezione.wav siano presenti nella cartella public.');
+    throw new Error(`Controlla che ${musicSrc} e /selezione.wav siano presenti nella cartella public.`);
+  }
+
+  if (musicBuffer.duration <= musicStartOffset) {
+    await audioContext.close();
+    throw new Error(`La traccia ${musicSrc} deve durare più di ${musicStartOffset} secondi.`);
   }
 
   reportProgress(10, 'Audio pronto. Avvio registrazione...');
@@ -559,7 +547,7 @@ export async function exportFormationVideo({
         isGoalkeeperPlayer
       );
 
-      const arrow = arrowByPlayer.get(player.id);
+      const arrow = arrowImageByPath.get(getPlayerArrowImageSrc(player));
       if (arrow) renderCtx.drawImage(arrow, midX - 72, cy - 27.5, 55, 55);
     } else {
       drawRoleBox(
@@ -592,7 +580,7 @@ export async function exportFormationVideo({
         true
       );
 
-      const arrow = arrowByPlayer.get(player.id);
+      const arrow = arrowImageByPath.get(getPlayerArrowImageSrc(player));
       if (arrow) renderCtx.drawImage(arrow, midX + 17, cy - 27.5, 55, 55);
     }
 
@@ -613,18 +601,26 @@ export async function exportFormationVideo({
       side === 'black' ? x + halfW : x,
       y
     );
-    glow.addColorStop(0, `rgba(255, 126, 0, ${0.22 * amount})`);
-    glow.addColorStop(0.55, `rgba(255, 149, 0, ${0.52 * amount})`);
-    glow.addColorStop(1, `rgba(255, 193, 72, ${0.78 * amount})`);
+    if (christmasTheme) {
+      glow.addColorStop(0, `rgba(196, 58, 66, ${0.22 * amount})`);
+      glow.addColorStop(0.55, `rgba(31, 106, 67, ${0.52 * amount})`);
+      glow.addColorStop(1, `rgba(217, 181, 74, ${0.78 * amount})`);
+    } else {
+      glow.addColorStop(0, `rgba(255, 126, 0, ${0.22 * amount})`);
+      glow.addColorStop(0.55, `rgba(255, 149, 0, ${0.52 * amount})`);
+      glow.addColorStop(1, `rgba(255, 193, 72, ${0.78 * amount})`);
+    }
 
     renderCtx.fillStyle = glow;
     renderCtx.fillRect(x + 2, y + 2, halfW - 4, rowH - 4);
 
-    renderCtx.strokeStyle = `rgba(255, 145, 0, ${0.95 * amount})`;
+    renderCtx.strokeStyle = christmasTheme
+      ? `rgba(217, 181, 74, ${0.95 * amount})`
+      : `rgba(255, 145, 0, ${0.95 * amount})`;
     renderCtx.lineWidth = 5;
     renderCtx.strokeRect(x + 3, y + 3, halfW - 6, rowH - 6);
 
-    renderCtx.shadowColor = '#ff8a00';
+    renderCtx.shadowColor = christmasTheme ? '#d9b54a' : '#ff8a00';
     renderCtx.shadowBlur = 24 * amount;
     renderCtx.strokeStyle = `rgba(255, 194, 91, ${amount})`;
     renderCtx.lineWidth = 2;
@@ -638,11 +634,30 @@ export async function exportFormationVideo({
 
     // Fondo metallico.
     const bg = renderCtx.createLinearGradient(0, 0, 0, VIDEO_HEIGHT);
-    bg.addColorStop(0, '#b9bdb9');
-    bg.addColorStop(0.5, '#eceeeb');
-    bg.addColorStop(1, '#a9ada9');
+    if (christmasTheme) {
+      bg.addColorStop(0, '#7d1820');
+      bg.addColorStop(0.5, '#f4eee6');
+      bg.addColorStop(1, '#173f2b');
+    } else {
+      bg.addColorStop(0, '#b9bdb9');
+      bg.addColorStop(0.5, '#eceeeb');
+      bg.addColorStop(1, '#a9ada9');
+    }
     renderCtx.fillStyle = bg;
     renderCtx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
+
+    if (christmasTheme) {
+      renderCtx.save();
+      renderCtx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      for (let i = 0; i < 90; i++) {
+        const x = (i * 193 + 47) % VIDEO_WIDTH;
+        const y = ((i * 127 + time * (18 + i % 9)) % VIDEO_HEIGHT);
+        renderCtx.beginPath();
+        renderCtx.arc(x, y, 2 + (i % 4), 0, Math.PI * 2);
+        renderCtx.fill();
+      }
+      renderCtx.restore();
+    }
 
     // Intro delle testate.
     const blackHeaderProgress = easeOut((time - 0.35) / 0.75);
@@ -651,9 +666,15 @@ export async function exportFormationVideo({
     renderCtx.save();
     renderCtx.globalAlpha = blackHeaderProgress;
     const blackGrad = renderCtx.createLinearGradient(tableX, tableY, midX, tableY + headerH);
-    blackGrad.addColorStop(0, '#111');
-    blackGrad.addColorStop(0.48, '#3a3a38');
-    blackGrad.addColorStop(1, '#090909');
+    if (christmasTheme) {
+      blackGrad.addColorStop(0, '#0f3d25');
+      blackGrad.addColorStop(0.48, '#1f6a43');
+      blackGrad.addColorStop(1, '#092416');
+    } else {
+      blackGrad.addColorStop(0, '#111');
+      blackGrad.addColorStop(0.48, '#3a3a38');
+      blackGrad.addColorStop(1, '#090909');
+    }
     renderCtx.fillStyle = blackGrad;
     renderCtx.fillRect(tableX, tableY, halfW, headerH);
     renderCtx.restore();
@@ -661,9 +682,15 @@ export async function exportFormationVideo({
     renderCtx.save();
     renderCtx.globalAlpha = whiteHeaderProgress;
     const whiteGrad = renderCtx.createLinearGradient(midX, tableY, tableX + tableW, tableY + headerH);
-    whiteGrad.addColorStop(0, '#d7d8d4');
-    whiteGrad.addColorStop(0.5, '#fafbf7');
-    whiteGrad.addColorStop(1, '#b9bbb7');
+    if (christmasTheme) {
+      whiteGrad.addColorStop(0, '#8f1d24');
+      whiteGrad.addColorStop(0.5, '#c43a42');
+      whiteGrad.addColorStop(1, '#68151a');
+    } else {
+      whiteGrad.addColorStop(0, '#d7d8d4');
+      whiteGrad.addColorStop(0.5, '#fafbf7');
+      whiteGrad.addColorStop(1, '#b9bbb7');
+    }
     renderCtx.fillStyle = whiteGrad;
     renderCtx.fillRect(midX, tableY, halfW, headerH);
     renderCtx.restore();
@@ -699,7 +726,7 @@ export async function exportFormationVideo({
 
     renderCtx.save();
     renderCtx.globalAlpha = whiteHeaderProgress;
-    renderCtx.fillStyle = '#222';
+    renderCtx.fillStyle = christmasTheme ? '#fff' : '#222';
     renderCtx.textAlign = 'right';
     renderCtx.fillText('WHITE TEAM', tableX + tableW - 22, tableY + headerH / 2 + 2);
     renderCtx.restore();
@@ -713,16 +740,28 @@ export async function exportFormationVideo({
       const y = bodyTop + i * rowH;
 
       const leftRowGrad = renderCtx.createLinearGradient(tableX, y, midX, y);
-      leftRowGrad.addColorStop(0, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
-      leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
-      leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+      if (christmasTheme) {
+        leftRowGrad.addColorStop(0, i % 2 === 0 ? '#fffaf0' : '#f5eddf');
+        leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#eaf1e8' : '#dde8dc');
+        leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c8d8c8' : '#bfcebf');
+      } else {
+        leftRowGrad.addColorStop(0, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+        leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
+        leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+      }
       renderCtx.fillStyle = leftRowGrad;
       renderCtx.fillRect(tableX, y, halfW, rowH);
 
       const rightRowGrad = renderCtx.createLinearGradient(midX, y, tableX + tableW, y);
-      rightRowGrad.addColorStop(0, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
-      rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
-      rightRowGrad.addColorStop(1, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+      if (christmasTheme) {
+        rightRowGrad.addColorStop(0, i % 2 === 0 ? '#cfe0cf' : '#bfcebf');
+        rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#f2f0e6' : '#e8eadf');
+        rightRowGrad.addColorStop(1, i % 2 === 0 ? '#fffaf0' : '#f5eddf');
+      } else {
+        rightRowGrad.addColorStop(0, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+        rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
+        rightRowGrad.addColorStop(1, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+      }
       renderCtx.fillStyle = rightRowGrad;
       renderCtx.fillRect(midX, y, halfW, rowH);
 
@@ -858,9 +897,12 @@ export async function exportFormationVideo({
 
   const audioStart = audioContext.currentTime + 0.08;
 
-  // Musica dall'inizio, tagliata a 20 secondi.
-  musicSource.start(audioStart, 0);
-  musicSource.stop(audioStart + Math.min(VIDEO_DURATION, Math.max(0.1, musicBuffer.duration)));
+  // In periodo natalizio si salta l'intro per allineare il drop al video.
+  musicSource.start(audioStart, musicStartOffset);
+  musicSource.stop(audioStart + Math.min(
+    VIDEO_DURATION,
+    Math.max(0.1, musicBuffer.duration - musicStartOffset)
+  ));
 
   // Un suono per ogni reveal.
   revealTimes.forEach(item => {

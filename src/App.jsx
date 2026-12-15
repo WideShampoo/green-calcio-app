@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import TeamRadar from './TeamRadar';
 import { exportFormationVideo } from './videoExporter';
-import { getDarioRocchiImageSrc } from './darioImage';
+import { getDarioRocchiImageSrc, isChristmasThemeActive } from './darioImage';
+import { ARROW_IMAGE_PATHS, getPlayerArrowImageSrc } from './playerArrows';
 
 // --- ICONE SVG INLINE PER EVITARE DIPENDENZE ---
 const IconSoccer = () => (
@@ -670,7 +671,16 @@ const regulars = availablePlayers.filter(p => !isGoalkeeperPlayer(p)).sort(() =>
       }
     }
 
-    const teamsWithTacticalSlots = bestTeams.map(team => applyTacticalSlots(team));
+    const teamsWithTacticalSlots = bestTeams.map(team => {
+      const teamWithSlots = applyTacticalSlots(team);
+      return {
+        ...teamWithSlots,
+        players: teamWithSlots.players.map(player => ({
+          ...player,
+          arrowImage: ARROW_IMAGE_PATHS[Math.floor(Math.random() * ARROW_IMAGE_PATHS.length)]
+        }))
+      };
+    });
     setTeams(teamsWithTacticalSlots);
     setSelectedPlayerForSwap(null);
     showToast("Squadre generate in modo bilanciato! ⚽");
@@ -802,6 +812,7 @@ const regulars = availablePlayers.filter(p => !isGoalkeeperPlayer(p)).sort(() =>
     canvas.width = 1400;
     canvas.height = 1420;
     const ctx = canvas.getContext('2d');
+    const christmasTheme = isChristmasThemeActive();
 
     const loadImage = (src) => new Promise((resolve, reject) => {
       const img = new Image();
@@ -813,17 +824,13 @@ const regulars = availablePlayers.filter(p => !isGoalkeeperPlayer(p)).sort(() =>
       try { return await loadImage(src); } catch (error) { console.warn(`Impossibile caricare ${src}`, error); return null; }
     };
 
-    const arrowFiles = ['/FrecciaGiu.png','/FrecciaSuDestra.png','/FrecciaGiuDestra.png','/FrecciaSu.png'];
+    const arrowFiles = ARROW_IMAGE_PATHS;
     const [darioLogo, ...arrowImages] = await Promise.all([
       safeLoadImage(getDarioRocchiImageSrc()),
       ...arrowFiles.map(safeLoadImage)
     ]);
 
-    const randomArrowByPlayer = new Map();
-    teams.slice(0, 2).forEach(team => team.players.forEach(player => {
-      const available = arrowImages.filter(Boolean);
-      randomArrowByPlayer.set(player.id, available.length ? available[Math.floor(Math.random() * available.length)] : null);
-    }));
+    const arrowImageByPath = new Map(arrowFiles.map((path, index) => [path, arrowImages[index]]));
 
     const blackTeam = teams.find(t => t.name.toLowerCase().includes('black')) || teams[0];
     const whiteTeam = teams.find(t => t.name.toLowerCase().includes('white')) || teams[1];
@@ -955,10 +962,33 @@ const drawSecondaryTags = (player, x, y, right = false) => {
 
     // Fondo metallico/grigio da vecchio tabellone.
     const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    bg.addColorStop(0, '#b9bdb9'); bg.addColorStop(.5, '#eceeeb'); bg.addColorStop(1, '#a9ada9');
+    if (christmasTheme) {
+      bg.addColorStop(0, '#8f1d24');
+      bg.addColorStop(.5, '#f4eee6');
+      bg.addColorStop(1, '#173f2b');
+    } else {
+      bg.addColorStop(0, '#b9bdb9'); bg.addColorStop(.5, '#eceeeb'); bg.addColorStop(1, '#a9ada9');
+    }
     ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const tableX = 28, tableY = 28, tableW = canvas.width - 56;
+
+    if (christmasTheme) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      for (let i = 0; i < 85; i++) {
+        const x = (i * 193 + 47) % canvas.width;
+        const y = (i * 127 + 31) % canvas.height;
+        const radius = 2 + (i % 4);
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#d9b54a';
+      ctx.fillRect(tableX, tableY - 4, tableW, 4);
+      ctx.restore();
+    }
+
     const headerH = 76;
     // XXX ALTEZZA CELLE PERSONALIZZABILE
     // Più basso = meno spazio sopra/sotto i giocatori. 72 è compatto ma leggibile.
@@ -969,10 +999,19 @@ const drawSecondaryTags = (player, x, y, right = false) => {
 
     // Testate lucide con gradiente e bordatura PES.
     const blackGrad = ctx.createLinearGradient(tableX, tableY, midX, tableY + headerH);
-    blackGrad.addColorStop(0, '#111'); blackGrad.addColorStop(.48, '#3a3a38'); blackGrad.addColorStop(1, '#090909');
+    if (christmasTheme) {
+      blackGrad.addColorStop(0, '#0f3d25'); blackGrad.addColorStop(.48, '#1f6a43'); blackGrad.addColorStop(1, '#092416');
+    } else {
+      blackGrad.addColorStop(0, '#111'); blackGrad.addColorStop(.48, '#3a3a38'); blackGrad.addColorStop(1, '#090909');
+    }
     ctx.fillStyle = blackGrad; ctx.fillRect(tableX, tableY, halfW, headerH);
     const whiteGrad = ctx.createLinearGradient(midX, tableY, tableX + tableW, tableY + headerH);
-    whiteGrad.addColorStop(0, '#d7d8d4'); whiteGrad.addColorStop(.5, '#fafbf7'); whiteGrad.addColorStop(1, '#b9bbb7');
+    if (christmasTheme) {
+      whiteGrad.addColorStop(0, '#8f1d24'); whiteGrad.addColorStop(.5, '#c43a42'); whiteGrad.addColorStop(1, '#68151a');
+      ctx.fillStyle = '#fff';
+    } else {
+      whiteGrad.addColorStop(0, '#d7d8d4'); whiteGrad.addColorStop(.5, '#fafbf7'); whiteGrad.addColorStop(1, '#b9bbb7');
+    }
     ctx.fillStyle = whiteGrad; ctx.fillRect(midX, tableY, halfW, headerH);
 
     // Highlight lucido superiore.
@@ -985,7 +1024,7 @@ const drawSecondaryTags = (player, x, y, right = false) => {
     ctx.textBaseline = 'middle';
     ctx.font = `bold 39px ${oldFont}`;
     ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText('BLACK TEAM', tableX + 22, tableY + headerH/2 + 2);
-    ctx.fillStyle = '#222'; ctx.textAlign = 'right'; ctx.fillText('WHITE TEAM', tableX + tableW - 22, tableY + headerH/2 + 2);
+    ctx.fillStyle = christmasTheme ? '#fff' : '#222'; ctx.textAlign = 'right'; ctx.fillText('WHITE TEAM', tableX + tableW - 22, tableY + headerH/2 + 2);
 
     // Corpo tabella e righe.
     for (let i=0; i<rows; i++) {
@@ -994,16 +1033,28 @@ const drawSecondaryTags = (player, x, y, right = false) => {
       // BLACK (sinistra): più chiaro all'esterno -> più scuro verso il centro.
       // WHITE (destra): più scuro verso il centro -> più chiaro all'esterno.
       const leftRowGrad = ctx.createLinearGradient(tableX, y, midX, y);
-      leftRowGrad.addColorStop(0, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
-      leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
-      leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+      if (christmasTheme) {
+        leftRowGrad.addColorStop(0, i % 2 === 0 ? '#fffaf0' : '#f5eddf');
+        leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#eaf1e8' : '#dde8dc');
+        leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c8d8c8' : '#bfcfbf');
+      } else {
+        leftRowGrad.addColorStop(0, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+        leftRowGrad.addColorStop(0.58, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
+        leftRowGrad.addColorStop(1, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+      }
       ctx.fillStyle = leftRowGrad;
       ctx.fillRect(tableX, y, halfW, rowH);
 
       const rightRowGrad = ctx.createLinearGradient(midX, y, tableX + tableW, y);
-      rightRowGrad.addColorStop(0, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
-      rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
-      rightRowGrad.addColorStop(1, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+      if (christmasTheme) {
+        rightRowGrad.addColorStop(0, i % 2 === 0 ? '#cfe0cf' : '#bfcebE');
+        rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#f2f0e6' : '#e8eadf');
+        rightRowGrad.addColorStop(1, i % 2 === 0 ? '#fffaf0' : '#f5eddf');
+      } else {
+        rightRowGrad.addColorStop(0, i % 2 === 0 ? '#c9ccc8' : '#c3c6c2');
+        rightRowGrad.addColorStop(0.42, i % 2 === 0 ? '#e4e6e2' : '#d9dcd7');
+        rightRowGrad.addColorStop(1, i % 2 === 0 ? '#f1f2ef' : '#e3e5e1');
+      }
       ctx.fillStyle = rightRowGrad;
       ctx.fillRect(midX, y, halfW, rowH);
       ctx.strokeStyle = '#555a58'; ctx.lineWidth = 2;
@@ -1027,7 +1078,7 @@ const drawSecondaryTags = (player, x, y, right = false) => {
         drawStretchedText(name, nameX, cy, playerNameStretchX, 'left');
         const nameWidth = ctx.measureText(name).width * playerNameStretchX;
         drawSecondaryTags(lp, nameX + nameWidth + 12, cy);
-        const arrow = randomArrowByPlayer.get(lp.id);
+        const arrow = arrowImageByPath.get(getPlayerArrowImageSrc(lp));
         if (arrow) ctx.drawImage(arrow, midX - 72, cy - 27.5, 55, 55);
       }
 
@@ -1046,7 +1097,7 @@ const drawSecondaryTags = (player, x, y, right = false) => {
         drawStretchedText(name, nameRightX, cy, playerNameStretchX, 'right');
         const nameWidth = ctx.measureText(name).width * playerNameStretchX;
         drawSecondaryTags(rp, nameRightX - nameWidth - 12, cy, true);
-        const arrow = randomArrowByPlayer.get(rp.id);
+        const arrow = arrowImageByPath.get(getPlayerArrowImageSrc(rp));
         if (arrow) ctx.drawImage(arrow, midX + 17, cy - 27.5, 55, 55);
       }
     }
@@ -1573,6 +1624,7 @@ const getRoleColor = (role) => {
   canvas.height = 1600;
 
   const ctx = canvas.getContext('2d');
+  const christmasTheme = isChristmasThemeActive();
 
   const loadImage = (src) => {
     return new Promise((resolve, reject) => {
@@ -1592,10 +1644,28 @@ const getRoleColor = (role) => {
   }
 
   const bgGrad = ctx.createRadialGradient(540, 780, 80, 540, 780, 900);
-  bgGrad.addColorStop(0, '#102d1d');
-  bgGrad.addColorStop(1, '#070a09');
+  if (christmasTheme) {
+    bgGrad.addColorStop(0, '#1f6a43');
+    bgGrad.addColorStop(1, '#5f171c');
+  } else {
+    bgGrad.addColorStop(0, '#102d1d');
+    bgGrad.addColorStop(1, '#070a09');
+  }
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (christmasTheme) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 137 + 53) % canvas.width;
+      const y = (i * 89 + 37) % canvas.height;
+      ctx.beginPath();
+      ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
